@@ -1,1 +1,1 @@
-redreactor @ https://github.com/mreditor97/redreactor/releases/download/0.1.10a616/redreactor-0.1.10a616-py3-none-any.whl
+redreactor @ https://github.com/mreditor97/redreactor/releases/download/0.1.10a617/redreactor-0.1.10a617-py3-none-any.whl
