@@ -6,6 +6,9 @@
 declare config_file="/tmp/redreactor.json"
 declare filter
 declare -a jq_args=()
+declare port
+# Port the Mosquitto broker app listens on for MQTT over TLS
+declare -r MOSQUITTO_TLS_PORT=8883
 
 bashio::log.info "Starting the Red Reactor Monitor..."
 
@@ -19,9 +22,29 @@ if bashio::services.available "mqtt"; then
     if ! bashio::config.has_value 'mqtt.broker'; then
         bashio::log.info "Using the MQTT broker provided by the Supervisor"
         jq_args+=(--arg host "$(bashio::services 'mqtt' 'host')")
-        jq_args+=(--arg port "$(bashio::services 'mqtt' 'port')")
         # shellcheck disable=SC2016 # jq variables, expanded by jq
-        filter+=' | .mqtt.broker = $host | .mqtt.port = ($port | tonumber)'
+        filter+=' | .mqtt.broker = $host'
+
+        # The Supervisor only shares the broker's plain MQTT port. When TLS is
+        # turned on, connect to the Mosquitto broker app's TLS port instead,
+        # unless the service already uses TLS or a port was set by hand
+        if bashio::config.has_value 'mqtt.port'; then
+            port="$(bashio::config 'mqtt.port')"
+        elif bashio::var.true "$(bashio::services 'mqtt' 'ssl')"; then
+            port="$(bashio::services 'mqtt' 'port')"
+            filter+=' | .mqtt.tls.enabled = true'
+        elif bashio::config.true 'mqtt.tls.enabled'; then
+            port="${MOSQUITTO_TLS_PORT}"
+        else
+            port="$(bashio::services 'mqtt' 'port')"
+        fi
+        if bashio::config.true 'mqtt.tls.enabled' \
+            || bashio::var.true "$(bashio::services 'mqtt' 'ssl')"; then
+            bashio::log.info "Connecting to the Supervisor MQTT broker with TLS on port ${port}"
+        fi
+        jq_args+=(--arg port "${port}")
+        # shellcheck disable=SC2016 # jq variables, expanded by jq
+        filter+=' | .mqtt.port = ($port | tonumber)'
     fi
     if ! bashio::config.has_value 'mqtt.user'; then
         jq_args+=(--arg username "$(bashio::services 'mqtt' 'username')")
